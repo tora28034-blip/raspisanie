@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Расписание">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+[hidden]{display:none!important}
+img{max-width:100%}
+</style>
+<title>Расписание уроков</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<style>
+/* Layout: one narrow phone column. A sticky week strip on top, one bold status card for the lesson in progress, the day's lessons below, a pill button pinned to the bottom edge. */
+:root {
+  --bg: #F2F4F9;
+  --surface: #FFFFFF;
+  --ink: #131A2B;
+  --muted: #5A6479;
+  --line: #DCE1EE;
+  --accent: #2F4BFF;
+  --accent-ink: #FFFFFF;
+  --accent-ink-soft: rgba(255, 255, 255, 0.28);
+  --accent-soft: #E5E9FF;
+  --danger: #C9253D;
+  --overlay: rgba(14, 20, 40, 0.5);
+  --font-body: 'Onest', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Unbounded', 'Onest', system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D111F;
+    --surface: #171C2E;
+    --ink: #EDF0FA;
+    --muted: #9AA4BF;
+    --line: #2A3150;
+    --accent: #7D8DFF;
+    --accent-ink: #0D111F;
+    --accent-ink-soft: rgba(13, 17, 31, 0.25);
+    --accent-soft: #232B54;
+    --danger: #FF6B80;
+    --overlay: rgba(0, 0, 0, 0.62);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D111F;
+  --surface: #171C2E;
+  --ink: #EDF0FA;
+  --muted: #9AA4BF;
+  --line: #2A3150;
+  --accent: #7D8DFF;
+  --accent-ink: #0D111F;
+  --accent-ink-soft: rgba(13, 17, 31, 0.25);
+  --accent-soft: #232B54;
+  --danger: #FF6B80;
+  --overlay: rgba(0, 0, 0, 0.62);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+body.lock { overflow: hidden; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: var(--bg);
+}
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+.wrap {
+  max-width: 520px;
+  margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* sticky header */
+.top {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  background: var(--bg);
+  padding-block: 10px 12px;
+}
+.titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.titlebar h1 { font-family: var(--font-display); font-weight: 600; font-size: 19px; letter-spacing: -0.01em; }
+#today-label { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+.theme-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); }
+.theme-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.tab {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 58px; padding: 6px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tab small { font-size: 12px; color: var(--muted); }
+.tab b { font-family: var(--font-display); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.tab[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.tab[aria-pressed="true"] small { color: var(--bg); opacity: 0.7; }
+.tab.today::after {
+  content: ""; position: absolute; top: 6px; right: 7px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+}
+
+main { padding-block: 4px 112px; display: flex; flex-direction: column; gap: 16px; }
+
+.btn {
+  min-height: 44px; padding: 0 16px;
+  border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface); font-weight: 500;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+.btn.danger.armed { background: var(--danger); color: var(--bg); }
+.btn.block { width: 100%; min-height: 50px; border-radius: 14px; font-size: 16px; }
+
+/* status card */
+.status {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px;
+}
+.status.live { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.status .label { font-size: 12px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; opacity: 0.75; }
+.status .title { font-size: 23px; font-weight: 600; line-height: 1.2; margin-top: 6px; text-wrap: balance; }
+.status .meta { font-size: 15px; margin-top: 4px; opacity: 0.88; font-variant-numeric: tabular-nums; }
+.status .bar { height: 6px; border-radius: 3px; background: var(--accent-ink-soft); margin-top: 14px; overflow: hidden; }
+.status .bar i { display: block; height: 100%; background: var(--accent-ink); border-radius: 3px; }
+.status .after { font-size: 14px; margin-top: 12px; opacity: 0.85; }
+
+/* lessons */
+.dayhead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.dayhead h2 { font-size: 19px; font-weight: 600; }
+#daysum { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.lesson {
+  width: 100%;
+  display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.lesson .num { font-family: var(--font-display); font-weight: 500; font-size: 19px; color: var(--muted); text-align: center; }
+.lesson .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lesson .subj { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.lesson .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.lesson .time { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lesson .room {
+  font-size: 13px; font-weight: 500; max-width: 9em; overflow-wrap: anywhere; text-align: center;
+  padding: 4px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line);
+}
+.lesson.cur { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.lesson.cur .num { color: var(--accent); }
+.lesson.past { opacity: 0.55; }
+.gap { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.gap::before, .gap::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.empty { text-align: center; padding: 28px 16px; background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* backup */
+.data { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; }
+.data summary { min-height: 48px; display: flex; align-items: center; font-weight: 500; cursor: pointer; }
+.data .inner { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; }
+.data p { font-size: 14px; color: var(--muted); }
+textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px;
+  width: 100%; min-height: 76px; padding: 10px 12px; resize: vertical;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+}
+#bk-msg { font-size: 14px; min-height: 1.4em; }
+
+/* add button */
+.fabwrap {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.fabwrap .wrap { display: flex; justify-content: flex-end; }
+.fab {
+  pointer-events: auto;
+  min-height: 54px; padding: 0 22px;
+  border: 0; border-radius: 27px;
+  background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 16px;
+  display: inline-flex; align-items: center; gap: 8px;
+  box-shadow: 0 8px 22px rgba(20, 30, 90, 0.28);
+}
+
+/* sheet */
+.overlay { position: fixed; inset: 0; z-index: 30; background: var(--overlay); }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; margin-inline: auto; z-index: 31;
+  max-width: 520px; max-height: 92%; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  padding-top: 16px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet:not([hidden]) { animation: rise 0.22s ease-out; }
+  @keyframes rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sheet-head h2 { font-size: 19px; font-weight: 600; }
+.x { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--bg); font-size: 22px; line-height: 1; }
+form { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > label, .lbl { font-size: 13px; font-weight: 500; color: var(--muted); }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+input, select {
+  font: inherit; font-size: 16px; color: var(--ink);
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 12px;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-width: 46px; min-height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-weight: 500; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.err { color: var(--danger); font-size: 14px; min-height: 0; }
+.actions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="titlebar">
+      <div>
+        <h1>Расписание</h1>
+        <span id="today-label"></span>
+      </div>
+      <button class="theme-btn" id="theme-btn" type="button"></button>
+    </div>
+    <div class="tabs" id="tabs"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="status" id="status"></section>
+
+  <section>
+    <div class="dayhead">
+      <h2 id="dayname"></h2>
+      <span id="daysum"></span>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+  <details class="data">
+    <summary>Резервная копия</summary>
+    <div class="inner">
+      <p>Расписание хранится в этом браузере. Если очищаете данные Safari, сначала сохраните копию, потом вставьте её обратно.</p>
+      <textarea id="bk-out" readonly aria-label="Копия расписания"></textarea>
+      <button class="btn" id="bk-copy" type="button">Скопировать копию</button>
+      <textarea id="bk-in" placeholder="Вставьте сюда сохранённую копию" aria-label="Вставить копию расписания"></textarea>
+      <button class="btn" id="bk-load" type="button">Загрузить из копии</button>
+      <p id="bk-msg" role="status"></p>
+    </div>
+  </details>
+</main>
+
+<div class="fabwrap">
+  <div class="wrap">
+    <button class="fab" id="add" type="button"><span aria-hidden="true" style="font-size:22px;line-height:1">+</span> Урок</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div class="sheet-head">
+    <h2 id="sheet-title">Новый урок</h2>
+    <button class="x" id="sheet-close" type="button" aria-label="Закрыть">×</button>
+  </div>
+  <form id="lesson-form" novalidate>
+    <div class="field">
+      <label for="f-subject">Предмет</label>
+      <input id="f-subject" type="text" list="subjects" autocomplete="off" maxlength="60" placeholder="Например, Математика">
+      <datalist id="subjects"></datalist>
+    </div>
+    <div class="two">
+      <div class="field">
+        <label for="f-room">Кабинет</label>
+        <input id="f-room" type="text" autocomplete="off" maxlength="30" placeholder="214">
+      </div>
+      <div class="field">
+        <label for="f-num">Урок №</label>
+        <select id="f-num"></select>
+      </div>
+    </div>
+    <div class="two">
+      <div class="field">
+        <label for="f-start">Начало</label>
+        <input id="f-start" type="time">
+      </div>
+      <div class="field">
+        <label for="f-end">Конец</label>
+        <input id="f-end" type="time">
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl" id="days-lbl">Дни</span>
+      <div class="chips" id="f-days" role="group" aria-labelledby="days-lbl"></div>
+    </div>
+    <p class="err" id="f-err" role="alert"></p>
+    <div class="actions">
+      <button class="btn primary block" type="submit">Сохранить</button>
+      <button class="btn danger block" id="f-del" type="button" hidden>Удалить урок</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт'];
+  var DAYS_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница'];
+  var ACC = ['в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу'];
+  var KEY = 'lesson-schedule-v2';
+
+  // BELLS-START
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmt(t) { return pad(Math.floor(t / 60)) + ':' + pad(t % 60); }
+  // Mon and Thu: first lesson 30 min. Other lessons 40 min. Breaks 10 min, 20 min after lessons 3 and 4.
+  function bellsFor(day) {
+    var first = (day === 0 || day === 3) ? 30 : 40;
+    var out = {}, t = 8 * 60 + 30;
+    for (var n = 1; n <= 8; n++) {
+      var len = n === 1 ? first : 40;
+      out[n] = [fmt(t), fmt(t + len)];
+      t += len + ((n === 3 || n === 4) ? 20 : 10);
+    }
+    return out;
+  }
+  // BELLS-END
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function toMin(t) { var p = t.split(':'); return (+p[0]) * 60 + (+p[1]); }
+  function dur(min) {
+    if (min < 60) return min + ' мин';
+    var h = Math.floor(min / 60), r = min % 60;
+    return r ? h + ' ч ' + r + ' мин' : h + ' ч';
+  }
+  function plural(n) {
+    var a = n % 10, b = n % 100;
+    if (b >= 11 && b <= 14) return 'уроков';
+    if (a === 1) return 'урок';
+    if (a >= 2 && a <= 4) return 'урока';
+    return 'уроков';
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function hue(s) {
+    s = s.split('(')[0].trim().toLowerCase();
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return h;
+  }
+
+  /* ---------- data ---------- */
+  function seed() {
+    var plan = [
+      ['Разговоры о важном', 'Русский язык', 'География', 'Алгебра', 'Физическая культура', 'История', 'Физика'],
+      ['Английский язык (1 группа)', 'Английский язык (2 группа)', 'Русский язык', 'Геометрия', 'История', 'Изобразительное искусство'],
+      ['Литература', 'История', 'Алгебра', 'Теория вероятностей и статистика', 'Музыка', 'Биология', 'Физика'],
+      ['Классный час', 'Труд (технология)', 'Труд (технология)', 'Английский язык', 'Русский язык', 'Физическая культура', 'Геометрия'],
+      ['Русский язык', 'Алгебра', 'Физическая культура', 'Английский язык', 'География', 'Литература', 'Финансовая грамотность']
+    ];
+    var lessons = [];
+    plan.forEach(function (day, d) {
+      var bells = bellsFor(d);
+      day.forEach(function (name, i) {
+        var n = i + 1;
+        lessons.push({ id: uid(), day: d, num: n, subject: name, room: '', start: bells[n][0], end: bells[n][1] });
+      });
+    });
+    return { lessons: lessons, example: false };
+  }
+
+  var mem = null;
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var d = JSON.parse(raw);
+        if (d && Array.isArray(d.lessons)) return d;
+      }
+    } catch (e) { /* storage unavailable */ }
+    return mem || seed();
+  }
+  var state = load();
+  /* One-time rename of short names already saved on a device. */
+  var FULL = {
+    'РоВ': 'Разговоры о важном', 'Русский': 'Русский язык', 'Физкультура': 'Физическая культура',
+    'Английский': 'Английский язык', 'Английский (1 группа)': 'Английский язык (1 группа)',
+    'Английский (2 группа)': 'Английский язык (2 группа)', 'ИЗО': 'Изобразительное искусство',
+    'Теория': 'Теория вероятностей и статистика', 'Труд': 'Труд (технология)', 'Финансы': 'Финансовая грамотность'
+  };
+  if (state.names !== 2) {
+    state.lessons.forEach(function (l) { if (FULL[l.subject]) l.subject = FULL[l.subject]; });
+    state.names = 2;
+    save();
+  }
+  function save() {
+    mem = state;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+
+  function lessonsFor(day) {
+    return state.lessons.filter(function (l) { return l.day === day; }).sort(function (a, b) {
+      if (a.start !== b.start) return a.start < b.start ? -1 : 1;
+      return (a.num || 0) - (b.num || 0);
+    });
+  }
+
+  /* ---------- clock ---------- */
+  function clock() {
+    var d = new Date();
+    return { dow: (d.getDay() + 6) % 7, min: d.getHours() * 60 + d.getMinutes() };
+  }
+  function weekDates() {
+    var d = new Date();
+    d.setHours(12, 0, 0, 0);
+    var dow = (d.getDay() + 6) % 7;
+    var off = dow >= 5 ? 7 - dow : -dow;
+    var mon = new Date(d);
+    mon.setDate(d.getDate() + off);
+    return DAYS.map(function (_, i) {
+      var x = new Date(mon);
+      x.setDate(mon.getDate() + i);
+      return x;
+    });
+  }
+
+  var sel = clock().dow < 5 ? clock().dow : 0;
+
+  /* ---------- tabs ---------- */
+  var tabEls = [];
+  function buildTabs() {
+    var box = $('tabs');
+    DAYS.forEach(function (name, i) {
+      var b = el('button', 'tab');
+      b.type = 'button';
+      b.appendChild(el('small', null, name));
+      b.appendChild(el('b', null, ''));
+      b.addEventListener('click', function () { sel = i; renderTabs(); renderList(); });
+      box.appendChild(b);
+      tabEls.push(b);
+    });
+  }
+  function renderTabs() {
+    var dates = weekDates();
+    var c = clock();
+    tabEls.forEach(function (b, i) {
+      b.querySelector('b').textContent = dates[i].getDate();
+      b.setAttribute('aria-pressed', i === sel ? 'true' : 'false');
+      b.setAttribute('aria-label', DAYS_FULL[i] + ', ' + dates[i].getDate());
+      b.classList.toggle('today', i === c.dow);
+    });
+    $('today-label').textContent = new Date().toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+  }
+
+  /* ---------- status card ---------- */
+  function roomText(l) { return l.room ? l.room : ''; }
+  function renderStatus() {
+    var c = clock();
+    var box = $('status');
+    box.replaceChildren();
+    box.className = 'status';
+    var today = c.dow < 5 ? lessonsFor(c.dow) : [];
+    var cur = null, nxt = null, hadPrev = false;
+    today.forEach(function (l) {
+      var s = toMin(l.start), e = toMin(l.end);
+      if (s <= c.min && c.min < e) cur = l;
+      else if (s > c.min && !nxt) nxt = l;
+      if (e <= c.min) hadPrev = true;
+    });
+
+    if (cur) {
+      box.classList.add('live');
+      var s = toMin(cur.start), e = toMin(cur.end);
+      box.appendChild(el('div', 'label', 'Идёт урок'));
+      box.appendChild(el('div', 'title', cur.subject));
+      var meta = ['до ' + cur.end, 'осталось ' + dur(e - c.min)];
+      if (roomText(cur)) meta.push(roomText(cur));
+      box.appendChild(el('div', 'meta', meta.join(' · ')));
+      var bar = el('div', 'bar');
+      var fill = el('i');
+      fill.style.width = Math.max(2, Math.round((c.min - s) / (e - s) * 100)) + '%';
+      bar.appendChild(fill);
+      box.appendChild(bar);
+      if (nxt) box.appendChild(el('div', 'after', 'Дальше: ' + nxt.subject + ' в ' + nxt.start));
+      return;
+    }
+    if (nxt) {
+      box.appendChild(el('div', 'label', hadPrev ? 'Перемена, дальше' : 'Дальше'));
+      box.appendChild(el('div', 'title', nxt.subject));
+      var m2 = ['в ' + nxt.start, 'через ' + dur(toMin(nxt.start) - c.min)];
+      if (roomText(nxt)) m2.push(roomText(nxt));
+      box.appendChild(el('div', 'meta', m2.join(' · ')));
+      return;
+    }
+    var label = today.length ? 'На сегодня всё' : (c.dow >= 5 ? 'Выходной' : 'Сегодня уроков нет');
+    box.appendChild(el('div', 'label', label));
+    var found = null, offset = 0;
+    for (var k = 1; k <= 7 && !found; k++) {
+      var d = (c.dow + k) % 7;
+      if (d < 5) {
+        var ls = lessonsFor(d);
+        if (ls.length) { found = ls[0]; offset = k; }
+      }
+    }
+    if (found) {
+      var when = offset === 1 ? 'Завтра' : cap(ACC[found.day]);
+      box.appendChild(el('div', 'title', when + ' в ' + found.start));
+      var m3 = [found.subject];
+      if (roomText(found)) m3.push(roomText(found));
+      box.appendChild(el('div', 'meta', m3.join(' · ')));
+    } else {
+      box.appendChild(el('div', 'title', 'Расписание пусто'));
+      box.appendChild(el('div', 'meta', 'Нажмите «+ Урок», чтобы добавить первый.'));
+    }
+  }
+
+  /* ---------- lesson list ---------- */
+  function renderList() {
+    var c = clock();
+    var list = $('list');
+    list.replaceChildren();
+    var items = lessonsFor(sel);
+    var isToday = sel === c.dow;
+    $('dayname').textContent = DAYS_FULL[sel] + (isToday ? ' · сегодня' : '');
+    $('daysum').textContent = items.length
+      ? items.length + ' ' + plural(items.length) + ' · ' + items[0].start + '–' + items[items.length - 1].end
+      : '';
+
+    if (!items.length) {
+      var emp = el('li', 'empty');
+      emp.appendChild(el('span', null, 'В этот день уроков нет.'));
+      var ab = el('button', 'btn primary', 'Добавить урок');
+      ab.type = 'button';
+      ab.addEventListener('click', function () { openSheet(null, ab); });
+      emp.appendChild(ab);
+      list.appendChild(emp);
+      return;
+    }
+
+    items.forEach(function (l, i) {
+      if (i > 0) {
+        var gap = toMin(l.start) - toMin(items[i - 1].end);
+        if (gap >= 30) list.appendChild(el('li', 'gap', 'Окно ' + dur(gap)));
+      }
+      var li = el('li');
+      var b = el('button', 'lesson');
+      b.type = 'button';
+      var s = toMin(l.start), e = toMin(l.end);
+      if (isToday && s <= c.min && c.min < e) b.classList.add('cur');
+      else if (isToday && e <= c.min) b.classList.add('past');
+      b.setAttribute('aria-label', 'Изменить урок: ' + l.subject + ', ' + l.start + '–' + l.end);
+
+      b.appendChild(el('span', 'num', l.num ? String(l.num) : '•'));
+      var body = el('span', 'body');
+      var subj = el('span', 'subj');
+      var dot = el('i', 'dot');
+      dot.style.background = 'hsl(' + hue(l.subject) + ' 68% 52%)';
+      subj.appendChild(dot);
+      subj.appendChild(document.createTextNode(l.subject));
+      body.appendChild(subj);
+      body.appendChild(el('span', 'time', l.start + '–' + l.end));
+      b.appendChild(body);
+      if (l.room) b.appendChild(el('span', 'room', l.room));
+      else b.appendChild(el('span'));
+      b.addEventListener('click', function () { openSheet(l, b); });
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+  }
+
+  /* ---------- backup ---------- */
+  function updateBackup() {
+    $('bk-out').value = JSON.stringify({ v: 1, lessons: state.lessons.map(function (l) {
+      return { day: l.day, num: l.num, subject: l.subject, room: l.room, start: l.start, end: l.end };
+    }) });
+  }
+  function render() {
+    renderTabs();
+    renderStatus();
+    renderList();
+    updateBackup();
+  }
+
+  function setMsg(text, bad) {
+    var m = $('bk-msg');
+    m.textContent = text;
+    m.style.color = bad ? 'var(--danger)' : 'var(--muted)';
+  }
+  $('bk-copy').addEventListener('click', function () {
+    var ta = $('bk-out');
+    var fallback = function () {
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch (e) { /* ignore */ }
+      setMsg('Текст выделен. Нажмите «Скопировать» в меню iOS.', false);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(function () { setMsg('Скопировано. Вставьте в заметки или сообщение себе.', false); }, fallback);
+    } else fallback();
+  });
+  function sanitize(raw) {
+    try {
+      var d = JSON.parse(raw);
+      var arr = Array.isArray(d) ? d : d && d.lessons;
+      if (!Array.isArray(arr)) return null;
+      var out = [];
+      var re = /^\d{2}:\d{2}$/;
+      for (var i = 0; i < arr.length; i++) {
+        var l = arr[i];
+        if (!l || typeof l.subject !== 'string' || !re.test(l.start) || !re.test(l.end)) return null;
+        var day = Number(l.day);
+        if (!(day >= 0 && day <= 4) || day % 1 !== 0) return null;
+        if (toMin(l.start) >= 24 * 60 || toMin(l.end) >= 24 * 60) return null;
+        out.push({
+          id: uid(), day: day, num: l.num ? (Number(l.num) | 0) : 0,
+          subject: l.subject.trim().slice(0, 60), room: String(l.room || '').slice(0, 30),
+          start: l.start, end: l.end
+        });
+      }
+      return out;
+    } catch (e) { return null; }
+  }
+  $('bk-load').addEventListener('click', function () {
+    var raw = $('bk-in').value.trim();
+    if (!raw) { setMsg('Сначала вставьте копию в поле выше.', true); return; }
+    var lessons = sanitize(raw);
+    if (!lessons) { setMsg('Не получилось прочитать копию. Вставьте текст целиком.', true); return; }
+    state.lessons = lessons;
+    state.example = false;
+    save();
+    $('bk-in').value = '';
+    render();
+    setMsg('Расписание загружено: ' + lessons.length + ' ' + plural(lessons.length) + '.', false);
+  });
+
+  /* ---------- sheet ---------- */
+  var sheet = $('sheet'), overlay = $('overlay');
+  var editing = null, chosen = [], lastFocus = null, delArmed = false, delTimer = null, timesDirty = false;
+  var chipEls = [];
+
+  function buildNumOptions() {
+    var s = $('f-num');
+    s.appendChild(new Option('—', ''));
+    for (var n = 1; n <= 8; n++) s.appendChild(new Option(String(n), String(n)));
+  }
+  function buildChips() {
+    var box = $('f-days');
+    box.replaceChildren();
+    chipEls = [];
+    DAYS.forEach(function (name, i) {
+      var b = el('button', 'chip', name);
+      b.type = 'button';
+      b.setAttribute('aria-label', DAYS_FULL[i]);
+      b.addEventListener('click', function () {
+        var at = chosen.indexOf(i);
+        if (editing) chosen = [i];
+        else if (at >= 0) chosen.splice(at, 1);
+        else chosen.push(i);
+        syncChips();
+        if (!editing && !timesDirty) setTimes(Number($('f-num').value));
+      });
+      box.appendChild(b);
+      chipEls.push(b);
+    });
+  }
+  function syncChips() {
+    chipEls.forEach(function (b, i) { b.setAttribute('aria-pressed', chosen.indexOf(i) >= 0 ? 'true' : 'false'); });
+  }
+  function fillSubjects() {
+    var dl = $('subjects');
+    dl.replaceChildren();
+    var seen = {};
+    state.lessons.forEach(function (l) {
+      var k = l.subject.toLowerCase();
+      if (!seen[k]) { seen[k] = 1; var o = document.createElement('option'); o.value = l.subject; dl.appendChild(o); }
+    });
+  }
+  function resetDel() {
+    delArmed = false;
+    clearTimeout(delTimer);
+    var d = $('f-del');
+    d.textContent = 'Удалить урок';
+    d.classList.remove('armed');
+  }
+  function setTimes(n) {
+    var b = bellsFor(chosen.length ? chosen[0] : sel)[n];
+    if (b) { $('f-start').value = b[0]; $('f-end').value = b[1]; }
+  }
+
+  function openSheet(lesson, trigger) {
+    lastFocus = trigger || $('add');
+    editing = lesson || null;
+    timesDirty = false;
+    $('sheet-title').textContent = lesson ? 'Изменить урок' : 'Новый урок';
+    $('f-err').textContent = '';
+    fillSubjects();
+    resetDel();
+    $('f-del').hidden = !lesson;
+    buildChips();
+    if (lesson) {
+      chosen = [lesson.day];
+      $('f-subject').value = lesson.subject;
+      $('f-room').value = lesson.room || '';
+      $('f-num').value = lesson.num ? String(lesson.num) : '';
+      $('f-start').value = lesson.start;
+      $('f-end').value = lesson.end;
+    } else {
+      chosen = [sel];
+      var max = 0;
+      lessonsFor(sel).forEach(function (l) { if ((l.num || 0) > max) max = l.num; });
+      var next = max + 1 <= 8 ? max + 1 : 0;
+      $('f-subject').value = '';
+      $('f-room').value = '';
+      $('f-num').value = next ? String(next) : '';
+      $('f-start').value = '';
+      $('f-end').value = '';
+      if (next) setTimes(next);
+    }
+    syncChips();
+    overlay.hidden = false;
+    sheet.hidden = false;
+    sheet.scrollTop = 0;
+    document.body.classList.add('lock');
+    $('sheet-close').focus();
+  }
+  function closeSheet() {
+    if (sheet.hidden) return;
+    sheet.hidden = true;
+    overlay.hidden = true;
+    document.body.classList.remove('lock');
+    resetDel();
+    var f = lastFocus && document.body.contains(lastFocus) ? lastFocus : $('add');
+    try { f.focus(); } catch (e) { /* ignore */ }
+  }
+
+  $('add').addEventListener('click', function () { openSheet(null, $('add')); });
+  $('sheet-close').addEventListener('click', closeSheet);
+  overlay.addEventListener('click', closeSheet);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
+  $('f-num').addEventListener('change', function () { timesDirty = false; setTimes(Number(this.value)); });
+  $('f-start').addEventListener('input', function () { timesDirty = true; });
+  $('f-end').addEventListener('input', function () { timesDirty = true; });
+
+  $('lesson-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = $('f-err');
+    var subject = $('f-subject').value.trim();
+    var start = $('f-start').value, end = $('f-end').value;
+    if (!subject) { err.textContent = 'Введите название предмета.'; $('f-subject').focus(); return; }
+    if (!start || !end) { err.textContent = 'Укажите начало и конец урока.'; return; }
+    if (toMin(end) <= toMin(start)) { err.textContent = 'Конец урока должен быть позже начала.'; return; }
+    if (!chosen.length) { err.textContent = 'Выберите хотя бы один день.'; return; }
+    var num = Number($('f-num').value) || 0;
+    var room = $('f-room').value.trim();
+    if (editing) {
+      editing.subject = subject; editing.room = room; editing.num = num;
+      editing.start = start; editing.end = end; editing.day = chosen[0];
+    } else {
+      chosen.forEach(function (d) {
+        state.lessons.push({ id: uid(), day: d, num: num, subject: subject, room: room, start: start, end: end });
+      });
+    }
+    state.example = false;
+    sel = chosen[0];
+    save();
+    closeSheet();
+    render();
+  });
+
+  $('f-del').addEventListener('click', function () {
+    var btn = $('f-del');
+    if (!delArmed) {
+      delArmed = true;
+      btn.textContent = 'Точно удалить?';
+      btn.classList.add('armed');
+      clearTimeout(delTimer);
+      delTimer = setTimeout(resetDel, 4000);
+      return;
+    }
+    state.lessons = state.lessons.filter(function (l) { return l !== editing; });
+    state.example = false;
+    save();
+    closeSheet();
+    render();
+  });
+
+  /* ---------- start ---------- */
+  /* ---------- theme ---------- */
+  var THEME_KEY = 'lesson-theme-v1';
+  var MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  var SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+  function effectiveTheme() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark' || t === 'light') return t;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function paintThemeBtn() {
+    var dark = effectiveTheme() === 'dark';
+    var b = $('theme-btn');
+    b.innerHTML = dark ? SUN : MOON;
+    b.setAttribute('aria-label', dark ? 'Включить дневную тему' : 'Включить ночную тему');
+  }
+  function initTheme() {
+    try {
+      var saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+    } catch (e) { /* ignore */ }
+    $('theme-btn').addEventListener('click', function () {
+      var next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* ignore */ }
+      paintThemeBtn();
+    });
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', paintThemeBtn);
+    }
+    paintThemeBtn();
+  }
+
+  initTheme();
+
+  buildNumOptions();
+  buildTabs();
+  render();
+  setInterval(function () { renderTabs(); renderStatus(); renderList(); }, 30000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { renderTabs(); renderStatus(); renderList(); }
+  });
+})();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
